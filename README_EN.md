@@ -217,7 +217,6 @@ scan save folder ──→ episodes you already have (E05 / S01E05 / 第5集 all
 | `SUB_MAX_OK_CANDIDATES` | | `1` | Stop scanning once this many usable shares were found (default 1 = take the first match instead of paging through everything); `0` = scan all results, then pick the fullest |
 | `SUB_FALLBACK_MIN_SIZE_GB` | | `0.5` | Fallback floor: when nothing is in range, accept shares whose median episode is at least this size |
 | `SUB_STORE_FILE` | | `/app/data/subscriptions.json` | Subscription list path (`bot-data` volume in compose) |
-| `ASK_PASSCODE` | | `true` | Ask for the passcode in chat when a share requires one |
 
 ---
 

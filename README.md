@@ -213,7 +213,6 @@ docker compose up -d
 | `SUB_MAX_OK_CANDIDATES` | | `1` | 找到这么多个合格分享就停止继续扫（默认 1=扫到符合条件就下，不再往后翻）；`0`=扫完全部再挑最全的 |
 | `SUB_FALLBACK_MIN_SIZE_GB` | | `0.5` | 全部都不在区间内时退一档的下限：每集中位数 ≥ 这个值就当正片下（挡枪版） |
 | `SUB_STORE_FILE` | | `/app/data/subscriptions.json` | 订阅列表存放路径（compose 已挂 `bot-data` 卷） |
-| `ASK_PASSCODE` | | `true` | 分享需要提取码时是否在聊天里追问 |
 
 ---
 
