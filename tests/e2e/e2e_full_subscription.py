@@ -4,7 +4,7 @@ import os
 import sys
 
 os.environ.setdefault("QAS_ENDPOINT", "http://127.0.0.1:5599")
-os.environ.setdefault("QAS_TOKEN", "231436838b70dc9a")
+os.environ.setdefault("QAS_TOKEN", "change-me-test-token")
 os.environ.setdefault("DRIVER", "~httpx")
 os.environ.setdefault("QAS_RUN_TIMEOUT", "60")
 os.environ.setdefault("SUB_MIN_SIZE_GB", "0.05")

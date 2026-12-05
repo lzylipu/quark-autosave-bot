@@ -4,11 +4,11 @@ import os
 import sys
 
 os.environ["QAS_ENDPOINT"] = "http://127.0.0.1:5599"
-os.environ["QAS_TOKEN"] = "231436838b70dc9a"
+os.environ["QAS_TOKEN"] = "change-me-test-token"
 os.environ["QAS_RUN_TIMEOUT"] = "120"
 os.environ["DRIVER"] = "~httpx"
 
-sys.path.insert(0, "/home/agent/.hermes/workspace/quark-autosave-bot/src")
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2] / "src"))
 
 import nonebot
 
@@ -17,7 +17,7 @@ nonebot.init()
 from nonebot_plugin_quark_autosave.config import plugin_config
 
 plugin_config.qas_endpoint = "http://127.0.0.1:5599"
-plugin_config.qas_token = "231436838b70dc9a"
+plugin_config.qas_token = "change-me-test-token"
 plugin_config.qas_run_timeout = 120
 
 from nonebot_plugin_quark_autosave.client import QASClient
