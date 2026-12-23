@@ -23,7 +23,7 @@ def _write_cfg(tmp_path, data):
 
 
 CFG = {
-    "ssh": {"host": "192.168.1.1", "port": 22, "user": "root", "password": "secret"},
+    "ssh": {"host": "192.168.1.1", "port": 22, "user": "admin", "password": "secret"},
     "interface": "br-lan",
     "broadcast": "192.168.1.255",
     "devices": [
