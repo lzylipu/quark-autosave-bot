@@ -113,11 +113,16 @@ User sends a Quark link ──→ Extract URL (keeps ?pwd= and #/ subfolder)
 
 ### Wake-on-LAN
 
-The config file lives at `/app/data/wol.json` (same `bot-data` volume as subscriptions; a template is created on first start):
+The config file (default `/app/data/wol.json`, same `bot-data` volume as subscriptions) is created on first start. **Full example** (two devices):
 
 ```json
 {
-  "ssh": {"host": "192.168.1.1", "port": 22, "user": "root", "password": "router-ssh-password"},
+  "ssh": {
+    "host": "192.168.1.1",
+    "port": 22,
+    "user": "admin",
+    "password": "your-ssh-password"
+  },
   "interface": "br-lan",
   "broadcast": "192.168.1.255",
   "devices": [
@@ -127,18 +132,29 @@ The config file lives at `/app/data/wol.json` (same `bot-data` volume as subscri
 }
 ```
 
-- Add devices by appending `{"name": "...", "mac": "..."}` to the `devices` array;
-- With `ssh` configured, the bot runs `etherwake -i <interface> <mac>` on the router (falls back to `wol` if etherwake is missing);
-- If `ssh` is empty or fails, it sends a UDP magic packet to `broadcast` ports 9/7 instead.
+**Adding a device**: add one line `{"name": "name", "mac": "MAC"}` per device inside the `devices` array, separated by commas — **no trailing comma after the last entry**:
 
+```json
+  "devices": [
+    {"name": "电脑", "mac": "AA:BB:CC:DD:EE:FF"},
+    {"name": "群晖", "mac": "11:22:33:44:55:66"},
+    {"name": "电视", "mac": "00:11:22:33:44:55"}
+  ]
 ```
+
+- `ssh`: router address / user / password that can log in over SSH (on OpenWrt the LAN interface is usually `br-lan`);
+- `broadcast`: your LAN broadcast address (e.g. `192.168.1.255`), used only as the UDP magic-packet fallback;
+- The auto-generated template also carries a `_示例` field — copy those lines into `devices` and edit them (the `_示例` key itself is ignored);
+- Edits take effect immediately, no restart needed; send `唤醒` to list the devices the bot currently sees.
+
+```text
 开电脑          → wake the device named 电脑
 开群晖          → wake 群晖
 唤醒 电脑       → same (also 开机 / WOL / WAKE)
 唤醒            → list configured devices and usage
 ```
 
-> `开X` only triggers when X matches a configured device name, so normal chat like `开会` is never swallowed; edits to `wol.json` take effect immediately, no restart needed.
+> Waking runs `etherwake -i br-lan <MAC>` over SSH on the router (falling back to `wol` / UDP magic packet). `开X` only fires for configured device names, so normal chat like `开会` is never swallowed.
 
 ---
 
@@ -364,6 +380,11 @@ For the bot to read **all messages** you send (not just `/` commands), disable p
 ---
 
 ## 📝 Changelog
+
+### v0.6.2
+
+- 🧼 All examples and the template are sanitized to generic placeholders (`192.168.1.1` / `admin` / `AA:BB:CC:DD:EE:FF`); no real LAN address, username or MAC remains
+- 📋 `wol.json` template and README now include a full two-device example and how to add a device line by line
 
 ### v0.6.1
 

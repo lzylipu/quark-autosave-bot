@@ -3,7 +3,7 @@
 配置文件默认在 /app/data/wol.json（随 bot-data 卷持久化，升级不丢）：
 
 {
-  "ssh": {"host": "192.168.1.1", "port": 22, "user": "root", "password": "xxx"},
+  "ssh": {"host": "192.168.1.1", "port": 22, "user": "admin", "password": "你的SSH密码"},
   "interface": "br-lan",
   "broadcast": "192.168.1.255",
   "devices": [
@@ -33,8 +33,12 @@ IFACE_RE = re.compile(r"^[A-Za-z0-9_.:@-]+$")
 
 # 模板里的空白配置；首次运行自动落盘，用户自己填
 TEMPLATE: dict[str, Any] = {
-    "_说明": "devices 里每个设备一行 {name, mac}，要加设备就继续往后加；ssh 留空则直接发 UDP 魔术包",
-    "ssh": {"host": "192.168.1.1", "port": 22, "user": "root", "password": ""},
+    "_说明": "把 _示例 里的设备行复制到 devices 数组里改成你的；加设备就继续往后加一行，注意最后一项末尾不要有逗号",
+    "_示例": [
+        {"name": "电脑", "mac": "AA:BB:CC:DD:EE:FF"},
+        {"name": "群晖", "mac": "11:22:33:44:55:66"},
+    ],
+    "ssh": {"host": "192.168.1.1", "port": 22, "user": "admin", "password": ""},
     "interface": "br-lan",
     "broadcast": "192.168.1.255",
     "devices": [],
