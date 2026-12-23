@@ -381,6 +381,10 @@ For the bot to read **all messages** you send (not just `/` commands), disable p
 
 ## 📝 Changelog
 
+### v0.6.3
+
+- 🔒 Removed the default SSH username fallback; `wol.json` must specify `ssh.user` explicitly — no default account baked in
+
 ### v0.6.2
 
 - 🧼 All examples and the template are sanitized to generic placeholders (`192.168.1.1` / `admin` / `AA:BB:CC:DD:EE:FF`); no real LAN address, username or MAC remains

@@ -122,7 +122,7 @@ class WolConfig:
         return [d.name for d in self.devices]
 
     def ssh_ready(self) -> bool:
-        return bool(self.ssh.get("host") and self.ssh.get("password"))
+        return bool(self.ssh.get("host") and self.ssh.get("user") and self.ssh.get("password"))
 
 
 def load_wol_config(path: str | Path) -> WolConfig:
@@ -229,8 +229,10 @@ def wake_via_ssh(ssh: dict[str, Any], command: str, timeout: float = 8.0) -> Wak
 
     host = str(ssh.get("host", "")).strip()
     port = int(ssh.get("port", 22) or 22)
-    user = str(ssh.get("user", "root") or "root")
+    user = str(ssh.get("user", "")).strip()
     password = str(ssh.get("password", ""))
+    if not host or not user:
+        return WakeResult(False, "ssh", "SSH 配置缺少 host 或 user")
 
     client = paramiko.SSHClient()
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())

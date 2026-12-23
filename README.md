@@ -377,6 +377,10 @@ PYTHONPATH=src python3 tests/e2e/e2e_share_expand.py    # 真分享递归展开�
 
 ## 📝 更新日志
 
+### v0.6.3
+
+- 🔒 去掉 SSH 默认用户名兜底，`wol.json` 必须显式填 `ssh.user`，不再内置任何默认账号
+
 ### v0.6.2
 
 - 🧼 示例与模板全部脱敏：改用通用占位（`192.168.1.1` / `admin` / `AA:BB:CC:DD:EE:FF`），不再出现任何真实内网地址、用户名或 MAC
