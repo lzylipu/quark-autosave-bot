@@ -87,7 +87,7 @@ quark-autosave-bot/
         ├── result.py                  # 分享链接提取、QAS 输出解析、错误分类
         ├── perms.py                   # 权限判定
         ├── subscribe.py               # 追剧订阅：集数/季数解析、筛选、定时计算
-        ├── wol.py                     # 网络唤醒：wol.json 配置、命令解析、SSH etherwake / UDP 魔术包
+        ├── wol.py                     # 网络唤醒：wol.yml 配置、命令解析、SSH etherwake / UDP 魔术包
         ├── config.py                  # Pydantic 配置模型
         ├── model.py                   # 数据模型：TaskItem / DetailInfo / Addition
         └── exception.py               # 自定义异常 QASException
@@ -144,39 +144,37 @@ del 甄嬛传       → 取消订阅
 
 ### 网络唤醒
 
-配置文件（默认 `/app/data/wol.json`，和订阅列表同一个 `bot-data` 卷）首次启动自动生成。**完整示例**（两台设备）：
+配置文件（默认 `/app/data/wol.yml`，和订阅列表同一个 `bot-data` 卷）首次启动自动生成，**YAML 格式，一行一个设备，不用写逗号、引号、方括号**：
 
-```json
-{
-  "ssh": {
-    "host": "192.168.1.1",
-    "port": 22,
-    "user": "admin",
-    "password": "你的SSH密码"
-  },
-  "interface": "br-lan",
-  "broadcast": "192.168.1.255",
-  "devices": [
-    {"name": "电脑", "mac": "AA:BB:CC:DD:EE:FF"},
-    {"name": "群晖", "mac": "11:22:33:44:55:66"}
-  ]
-}
+```yaml
+ssh:
+  host: 192.168.1.1
+  port: 22
+  user: admin
+  password: 你的SSH密码
+
+interface: br-lan
+broadcast: 192.168.1.255
+
+devices:
+  电脑: AA:BB:CC:DD:EE:FF
+  群晖: 11:22:33:44:55:66
 ```
 
-**怎么加设备**：在 `devices` 数组里每台设备加一行 `{"name": "名字", "mac": "MAC地址"}`，用逗号分隔，**最后一行末尾不要加逗号**：
+**加设备**：在 `devices:` 下面**直接加一行 `名字: MAC`**（冒号后面有空格），缩进对齐、一行一台，上一行末尾什么都不用加：
 
-```json
-  "devices": [
-    {"name": "电脑", "mac": "AA:BB:CC:DD:EE:FF"},
-    {"name": "群晖", "mac": "11:22:33:44:55:66"},
-    {"name": "电视", "mac": "00:11:22:33:44:55"}
-  ]
+```yaml
+devices:
+  电脑: AA:BB:CC:DD:EE:FF
+  群晖: 11:22:33:44:55:66
+  电视: 00:11:22:33:44:55
 ```
 
-- `ssh`：填你路由器能 SSH 登录的地址、用户和密码（OpenWrt 上网卡通常是 `br-lan`；不知道就用 LuCI 里网络唤醒页面填的那个接口）；
-- `broadcast`：你局域网的广播地址（比如 `192.168.1.255`），只在 SSH 不可用时兜底发 UDP 魔术包用；
-- 首次生成的模板里还有一个 `_示例` 字段，照着它把行复制到 `devices` 里改就行（`_示例` 本身不会被当成设备）；
-- 改完保存**立即生效，不用重启**；说 `唤醒` 可以列出当前识别到的设备，确认配置读对了。
+- 自动生成的模板里这些设备行是**带 `#` 注释的示例**，把所有 `#` 删掉再改成你的名字和 MAC 就生效；`#` 开头的行会被忽略；
+- `ssh`：填你路由器能 SSH 登录的地址、用户和密码（空密码 / 不填 `ssh` 时自动改用 UDP 魔术包兜底）；
+- `interface` / `broadcast`：路由器上发包的网卡和局域网广播地址，按你的环境改；
+- 改完保存**立即生效，不用重启**；说 `唤醒` 会列出当前识别到的设备，用来确认配置有没有读对；
+- 旧版 `wol.json` 还留着也能直接读（没有 `wol.yml` 时会自动用它）。
 
 ```text
 开电脑          → 唤醒 devices 里名字叫「电脑」的设备
@@ -261,7 +259,7 @@ docker compose up -d
 | `SUB_MAX_OK_CANDIDATES` | | `1` | 找到这么多个合格分享就停止继续扫（默认 1=扫到符合条件就下，不再往后翻）；`0`=扫完全部再挑最全的 |
 | `SUB_FALLBACK_MIN_SIZE_GB` | | `0.5` | 全部都不在区间内时退一档的下限：每集中位数 ≥ 这个值就当正片下（挡枪版） |
 | `SUB_STORE_FILE` | | `/app/data/subscriptions.json` | 订阅列表存放路径（compose 已挂 `bot-data` 卷） |
-| `WOL_CONFIG_FILE` | | `/app/data/wol.json` | 网络唤醒配置文件路径（默认在 `bot-data` 卷里，首次启动自动生成模板） |
+| `WOL_CONFIG_FILE` | | `/app/data/wol.yml` | 网络唤醒配置文件路径（YAML，默认在 `bot-data` 卷里，首次启动自动生成模板） |
 
 ---
 
@@ -376,6 +374,12 @@ PYTHONPATH=src python3 tests/e2e/e2e_share_expand.py    # 真分享递归展开�
 ---
 
 ## 📝 更新日志
+
+### v0.7.0
+
+- 📝 网络唤醒配置改为 YAML（`/app/data/wol.yml`）：`devices:` 下直接写 `名字: MAC`，一行一台，不用逗号/引号/方括号
+- 🧾 模板改成带 `#` 注释示例的 YAML，删掉 `#` 改一改就生效
+- ♻️ 兼容旧的 `wol.json` 与 `[{name, mac}]` 列表写法，升级不用手动迁移
 
 ### v0.6.3
 

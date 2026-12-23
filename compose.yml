@@ -31,7 +31,7 @@ services:
       SUB_FALLBACK_MIN_SIZE_GB: "${SUB_FALLBACK_MIN_SIZE_GB:-0.5}"
       # ===== 网络唤醒 =====
       # 唤醒设备配置（SSH + 设备 MAC 列表），在挂载卷的 bot-data 卷里
-      WOL_CONFIG_FILE: "${WOL_CONFIG_FILE:-/app/data/wol.json}"
+      WOL_CONFIG_FILE: "${WOL_CONFIG_FILE:-/app/data/wol.yml}"
     volumes:
       # 订阅列表持久化，重建容器不丢
       - bot-data:/app/data

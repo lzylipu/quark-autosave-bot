@@ -1,48 +1,57 @@
 """网络唤醒（WOL）：配置文件 + SSH 旁路由 etherwake + UDP 魔术包兜底。
 
-配置文件默认在 /app/data/wol.json（随 bot-data 卷持久化，升级不丢）：
+配置文件默认在 /app/data/wol.yml（YAML，随 bot-data 卷持久化，升级不丢）：
 
-{
-  "ssh": {"host": "192.168.1.1", "port": 22, "user": "admin", "password": "你的SSH密码"},
-  "interface": "br-lan",
-  "broadcast": "192.168.1.255",
-  "devices": [
-    {"name": "电脑", "mac": "AA:BB:CC:DD:EE:FF"},
-    {"name": "群晖", "mac": "11:22:33:44:55:66"}
-  ]
-}
+```yaml
+ssh:
+  host: 192.168.1.1
+  port: 22
+  user: admin
+  password: 你的SSH密码
 
-- `ssh` 填了就 SSH 到旁路由执行 `etherwake -i <interface> <mac>`（路由器自带的网络唤醒插件同款原理）；
-- `ssh` 留空（或连接失败）时回退到直接 UDP 广播 Magic Packet；
-- `devices` 里按名字加设备，聊天里说「开电脑」「开群晖」即可。
+interface: br-lan
+broadcast: 192.168.1.255
+
+devices:
+  电脑: AA:BB:CC:DD:EE:FF
+  群晖: 11:22:33:44:55:66
+```
+
+- `devices` 一行一台设备，`名字: MAC`，加设备就再加一行；也兼容旧的
+  `[{name, mac}]` 写法，以及旧的 `wol.json`（JSON 是 YAML 的子集）；
+- `ssh` 填了就 SSH 到旁路由执行 `etherwake -i <interface> <mac>`；
+- `ssh` 留空（或连接失败）时回退到直接 UDP 广播 Magic Packet。
 """
-
 from __future__ import annotations
 
 import re
-import json
 import socket
 from typing import Any
 from pathlib import Path
 from dataclasses import dataclass
 
+import yaml
 from nonebot import logger
 
 MAC_RE = re.compile(r"^[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}$")
 IFACE_RE = re.compile(r"^[A-Za-z0-9_.:@-]+$")
 
-# 模板里的空白配置；首次运行自动落盘，用户自己填
-TEMPLATE: dict[str, Any] = {
-    "_说明": "把 _示例 里的设备行复制到 devices 数组里改成你的；加设备就继续往后加一行，注意最后一项末尾不要有逗号",
-    "_示例": [
-        {"name": "电脑", "mac": "AA:BB:CC:DD:EE:FF"},
-        {"name": "群晖", "mac": "11:22:33:44:55:66"},
-    ],
-    "ssh": {"host": "192.168.1.1", "port": 22, "user": "admin", "password": ""},
-    "interface": "br-lan",
-    "broadcast": "192.168.1.255",
-    "devices": [],
-}
+# 首次运行自动落盘的模板（YAML，带注释；照着改就行）
+YAML_TEMPLATE = """# 网络唤醒配置。改完保存立即生效，不用重启。
+# 加设备：把下面示例行前面的 # 删掉，改成你的名字和 MAC；要加几台就加几行（每台一行）。
+ssh:
+  host: 192.168.1.1
+  port: 22
+  user: admin
+  password: ""
+
+interface: br-lan
+broadcast: 192.168.1.255
+
+devices:
+# 电脑: AA:BB:CC:DD:EE:FF
+# 群晖: 11:22:33:44:55:66
+"""
 
 
 def normalize_mac(mac: str) -> str:
@@ -96,7 +105,7 @@ class WolConfig:
         if self.path.exists():
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(TEMPLATE, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        self.path.write_text(YAML_TEMPLATE, encoding="utf-8")
         try:
             self.path.chmod(0o600)
         except OSError:
@@ -105,7 +114,7 @@ class WolConfig:
 
     def save(self, data: dict[str, Any]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        self.path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
 
     # ---------- 查询 ----------
 
@@ -127,20 +136,26 @@ class WolConfig:
 
 def load_wol_config(path: str | Path) -> WolConfig:
     path = Path(path)
+    # 兼容升级前留下的 wol.json：YAML 配置不存在但同名 JSON 在，就直接读它
+    if not path.exists() and path.suffix.lower() in (".yml", ".yaml"):
+        legacy = path.with_suffix(".json")
+        if legacy.exists():
+            logger.info(f"WOL 读取旧的 JSON 配置: {legacy}")
+            path = legacy
     data: dict[str, Any] = {}
     if path.exists():
         try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
+            raw = yaml.safe_load(path.read_text(encoding="utf-8"))
             if isinstance(raw, dict):
                 data = raw
-            else:
-                logger.error(f"WOL 配置格式错误（应为 JSON 对象）: {path}")
+            elif raw is not None:
+                logger.error(f"WOL 配置格式错误（应为键值对）: {path}")
         except Exception as exc:
             logger.error(f"WOL 配置读取失败: {exc}")
 
     ssh = data.get("ssh") if isinstance(data.get("ssh"), dict) else {}
     devices: list[Device] = []
-    raw_devices = data.get("devices", [])
+    raw_devices = data.get("devices") or []
     # 兼容两种写法：list[{"name","mac"}] 或 {"名字": "MAC"}
     if isinstance(raw_devices, dict):
         raw_devices = [{"name": k, "mac": v} for k, v in raw_devices.items()]

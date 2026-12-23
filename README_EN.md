@@ -87,7 +87,7 @@ quark-autosave-bot/
         ├── result.py                  # Share URL extraction, QAS output parsing, error classification
         ├── perms.py                   # Access rules
         ├── subscribe.py               # Subscriptions: parsing, filtering, scheduling
-        ├── wol.py                     # Wake-on-LAN: wol.json config, command parsing, SSH etherwake / UDP magic packet
+        ├── wol.py                     # Wake-on-LAN: wol.yml config, command parsing, SSH etherwake / UDP magic packet
         ├── config.py                  # Pydantic configuration model
         ├── model.py                   # Data models: TaskItem / DetailInfo / Addition
         └── exception.py               # Custom exception: QASException
@@ -113,39 +113,37 @@ User sends a Quark link ──→ Extract URL (keeps ?pwd= and #/ subfolder)
 
 ### Wake-on-LAN
 
-The config file (default `/app/data/wol.json`, same `bot-data` volume as subscriptions) is created on first start. **Full example** (two devices):
+The config file (default `/app/data/wol.yml`, same `bot-data` volume as subscriptions) is created on first start in **YAML — one device per line, no commas, quotes or brackets**:
 
-```json
-{
-  "ssh": {
-    "host": "192.168.1.1",
-    "port": 22,
-    "user": "admin",
-    "password": "your-ssh-password"
-  },
-  "interface": "br-lan",
-  "broadcast": "192.168.1.255",
-  "devices": [
-    {"name": "电脑", "mac": "AA:BB:CC:DD:EE:FF"},
-    {"name": "群晖", "mac": "11:22:33:44:55:66"}
-  ]
-}
+```yaml
+ssh:
+  host: 192.168.1.1
+  port: 22
+  user: admin
+  password: your-ssh-password
+
+interface: br-lan
+broadcast: 192.168.1.255
+
+devices:
+  电脑: AA:BB:CC:DD:EE:FF
+  群晖: 11:22:33:44:55:66
 ```
 
-**Adding a device**: add one line `{"name": "name", "mac": "MAC"}` per device inside the `devices` array, separated by commas — **no trailing comma after the last entry**:
+**Adding a device**: just add one line `name: MAC` under `devices:` (space after the colon), aligned with the others — nothing is needed at the end of the previous line:
 
-```json
-  "devices": [
-    {"name": "电脑", "mac": "AA:BB:CC:DD:EE:FF"},
-    {"name": "群晖", "mac": "11:22:33:44:55:66"},
-    {"name": "电视", "mac": "00:11:22:33:44:55"}
-  ]
+```yaml
+devices:
+  电脑: AA:BB:CC:DD:EE:FF
+  群晖: 11:22:33:44:55:66
+  电视: 00:11:22:33:44:55
 ```
 
-- `ssh`: router address / user / password that can log in over SSH (on OpenWrt the LAN interface is usually `br-lan`);
-- `broadcast`: your LAN broadcast address (e.g. `192.168.1.255`), used only as the UDP magic-packet fallback;
-- The auto-generated template also carries a `_示例` field — copy those lines into `devices` and edit them (the `_示例` key itself is ignored);
-- Edits take effect immediately, no restart needed; send `唤醒` to list the devices the bot currently sees.
+- In the generated template these device lines are **commented out with `#`** — remove the `#` and edit the name/MAC; lines starting with `#` are ignored;
+- `ssh`: router address / user / password (leave empty to fall back to a UDP magic packet);
+- `interface` / `broadcast`: the router interface that sends the packet and your LAN broadcast address;
+- Edits take effect immediately, no restart needed; send `唤醒` to list the devices the bot currently sees;
+- A leftover old `wol.json` is still read automatically when `wol.yml` does not exist.
 
 ```text
 开电脑          → wake the device named 电脑
@@ -265,7 +263,7 @@ scan save folder ──→ episodes you already have (E05 / S01E05 / 第5集 all
 | `SUB_MAX_OK_CANDIDATES` | | `1` | Stop scanning once this many usable shares were found (default 1 = take the first match instead of paging through everything); `0` = scan all results, then pick the fullest |
 | `SUB_FALLBACK_MIN_SIZE_GB` | | `0.5` | Fallback floor: when nothing is in range, accept shares whose median episode is at least this size |
 | `SUB_STORE_FILE` | | `/app/data/subscriptions.json` | Subscription list path (`bot-data` volume in compose) |
-| `WOL_CONFIG_FILE` | | `/app/data/wol.json` | Wake-on-LAN config path (inside the `bot-data` volume; template created on first start) |
+| `WOL_CONFIG_FILE` | | `/app/data/wol.yml` | Wake-on-LAN config path (YAML, inside the `bot-data` volume; template created on first start) |
 
 ---
 
@@ -380,6 +378,12 @@ For the bot to read **all messages** you send (not just `/` commands), disable p
 ---
 
 ## 📝 Changelog
+
+### v0.7.0
+
+- 📝 WOL config is now YAML (`/app/data/wol.yml`): one `name: MAC` line per device under `devices:` — no commas/quotes/brackets
+- 🧾 Template is a commented YAML file: remove `#` and edit
+- ♻️ Backward compatible with the old `wol.json` and `[{name, mac}]` list format
 
 ### v0.6.3
 

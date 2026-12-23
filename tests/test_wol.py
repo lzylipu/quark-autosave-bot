@@ -3,6 +3,8 @@
 import json
 import stat
 
+import yaml
+
 import nonebot_plugin_quark_autosave as plugin
 from nonebot_plugin_quark_autosave.wol import (
     Device,
@@ -17,8 +19,8 @@ from nonebot_plugin_quark_autosave.config import plugin_config
 
 
 def _write_cfg(tmp_path, data):
-    p = tmp_path / "wol.json"
-    p.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    p = tmp_path / "wol.yml"
+    p.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
     return p
 
 
@@ -49,23 +51,62 @@ def test_load_config_list_and_dict_compat(tmp_path):
     assert cfg.devices[0].mac == "AA:BB:CC:DD:EE:FF"
     assert cfg.ssh_ready() is True
 
-    p = tmp_path / "dict.json"
-    p.write_text(json.dumps({"devices": {"NAS": "aa:bb:cc:dd:ee:ff", "坏": "xx"}}), encoding="utf-8")
+    p = tmp_path / "dict.yml"
+    p.write_text(yaml.safe_dump({"devices": {"NAS": "aa:bb:cc:dd:ee:ff", "坏": "xx"}}), encoding="utf-8")
     cfg2 = load_wol_config(p)
     assert [(d.name, d.mac) for d in cfg2.devices] == [("NAS", "AA:BB:CC:DD:EE:FF")]
 
 
+def test_yaml_block_style_devices(tmp_path):
+    """推荐写法：devices 下一行一台，名字: MAC，不用引号/逗号/括号。"""
+    p = tmp_path / "wol.yml"
+    p.write_text(
+        "ssh:\n"
+        "  host: 192.168.1.1\n"
+        "  port: 22\n"
+        "  user: admin\n"
+        "  password: pw\n"
+        "interface: br-lan\n"
+        "broadcast: 192.168.1.255\n"
+        "devices:\n"
+        "  电脑: AA:BB:CC:DD:EE:FF\n"
+        "  群晖: 11:22:33:44:55:66\n",
+        encoding="utf-8",
+    )
+    cfg = load_wol_config(p)
+    assert [(d.name, d.mac) for d in cfg.devices] == [
+        ("电脑", "AA:BB:CC:DD:EE:FF"),
+        ("群晖", "11:22:33:44:55:66"),
+    ]
+    assert cfg.ssh_ready() is True
+    assert cfg.interface == "br-lan"
+
+
+def test_legacy_json_fallback(tmp_path):
+    """老配置 wol.json 还在、wol.yml 还没建时，照样能读。"""
+    old = tmp_path / "wol.json"
+    old.write_text(json.dumps(CFG, ensure_ascii=False), encoding="utf-8")
+    cfg = load_wol_config(tmp_path / "wol.yml")
+    assert cfg.path == old
+    assert [d.name for d in cfg.devices] == ["电脑", "群晖"]
+    cfg.ensure_ready()
+    assert not (tmp_path / "wol.yml").exists()
+
+
 def test_ensure_ready_creates_template(tmp_path):
-    p = tmp_path / "sub" / "wol.json"
+    p = tmp_path / "sub" / "wol.yml"
     cfg = load_wol_config(p)
     cfg.ensure_ready()
     assert p.exists()
     assert stat.S_IMODE(p.stat().st_mode) == 0o600
-    assert json.loads(p.read_text(encoding="utf-8"))["devices"] == []
+    text = p.read_text(encoding="utf-8")
+    assert "devices:" in text
+    assert "# 电脑: AA:BB:CC:DD:EE:FF" in text  # 带注释的示例行
+    assert yaml.safe_load(text)["devices"] is None
     # 已存在时不覆盖
-    p.write_text('{"devices": []}', encoding="utf-8")
+    p.write_text("devices: {}\n", encoding="utf-8")
     cfg.ensure_ready()
-    assert p.read_text(encoding="utf-8") == '{"devices": []}'
+    assert p.read_text(encoding="utf-8") == "devices: {}\n"
 
 
 def test_parse_command_variants():

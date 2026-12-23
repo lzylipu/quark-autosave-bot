@@ -312,7 +312,7 @@ async def _wol_handle(event: Event) -> None:
         if cfg.devices:
             hint = f"用法：开{cfg.names()[0]}，或「唤醒 {cfg.names()[0]}」"
         else:
-            hint = f"先在 {cfg.path} 的 devices 里添加设备，如 {{'name': '电脑', 'mac': 'AA:BB:CC:DD:EE:FF'}}"
+            hint = f"先在 {cfg.path} 的 devices 下加一行「名字: MAC」，如  电脑: AA:BB:CC:DD:EE:FF"
         lines = [f"{head}🖥 可唤醒设备："]
         lines.append(_wol_devices_text(cfg))
         lines.append(hint)

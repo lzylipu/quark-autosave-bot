@@ -1,6 +1,6 @@
 [project]
 name = "quark-autosave-bot"
-version = "0.6.3"
+version = "0.7.0"
 description = "Minimal Telegram bot for Quark cloud auto-save via QAS"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -11,6 +11,7 @@ dependencies = [
   "nonebot2>=2.4.3,<3.0.0",
   "nonebot-plugin-waiter>=0.8.1", # 需要提取码时在聊天里追问
   "paramiko>=4.0.0,<6.0.0", # 网络唤醒：SSH 旁路由执行 etherwake
+  "pyyaml>=6.0,<7.0", # 网络唤醒：YAML 配置
 ]
 
 [dependency-groups]
@@ -52,7 +53,7 @@ nonebug = { git = "https://github.com/nonebot/nonebug" }
 [tool.bumpversion]
 tag = true
 commit = true
-current_version = "0.6.3"
+current_version = "0.7.0"
 message = "release: bump vesion from {current_version} to {new_version}"
 
 
