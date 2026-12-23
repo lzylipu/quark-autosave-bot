@@ -209,11 +209,12 @@ def build_remote_command(iface: str, mac: str, broadcast: str) -> str:
     if not norm:
         raise ValueError(f"非法 MAC 地址: {mac!r}")
     brd = broadcast if re.match(r"^\d+\.\d+\.\d+\.\d+$", broadcast) else "192.168.1.255"
+    # 与旧的人形机器人脚本保持完全一致：/usr/bin/etherwake -D -i "br-lan" "<MAC>"
+    # （-D 只是打印调试信息；再兜底 PATH 里的 etherwake 与 wol）
     return (
-        "if command -v etherwake >/dev/null 2>&1; then "
-        f"etherwake -i {iface} {norm}; "
-        "elif command -v wol >/dev/null 2>&1; then "
-        f"wol -i {brd} {norm}; "
+        f'if [ -x /usr/bin/etherwake ]; then /usr/bin/etherwake -D -i "{iface}" "{norm}"; '
+        f'elif command -v etherwake >/dev/null 2>&1; then etherwake -D -i "{iface}" "{norm}"; '
+        f'elif command -v wol >/dev/null 2>&1; then wol -i "{brd}" "{norm}"; '
         "else echo NO_WOL_TOOL; exit 127; fi"
     )
 

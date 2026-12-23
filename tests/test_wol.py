@@ -84,8 +84,8 @@ def test_parse_command_variants():
 
 def test_build_remote_command():
     cmd = build_remote_command("br-lan", "aa-bb-cc-dd-ee-ff", "192.168.1.255")
-    assert "etherwake -i br-lan AA:BB:CC:DD:EE:FF" in cmd
-    assert "wol -i 192.168.1.255 AA:BB:CC:DD:EE:FF" in cmd
+    assert '/usr/bin/etherwake -D -i "br-lan" "AA:BB:CC:DD:EE:FF"' in cmd
+    assert 'wol -i "192.168.1.255" "AA:BB:CC:DD:EE:FF"' in cmd
 
 
 def test_wake_device_prefers_ssh(monkeypatch, tmp_path):

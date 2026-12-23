@@ -365,6 +365,10 @@ For the bot to read **all messages** you send (not just `/` commands), disable p
 
 ## 📝 Changelog
 
+### v0.6.1
+
+- 🛠 Wake command now matches the old HumanTG script exactly: prefers `/usr/bin/etherwake -D -i "br-lan" "<MAC>"` (with PATH etherwake / wol fallbacks)
+
 ### v0.6.0
 
 - 🌐 Wake-on-LAN: configure router SSH and device MACs in `/app/data/wol.json`, then say `开电脑` / `开群晖`

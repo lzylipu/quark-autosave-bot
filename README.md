@@ -361,6 +361,10 @@ PYTHONPATH=src python3 tests/e2e/e2e_share_expand.py    # 真分享递归展开�
 
 ## 📝 更新日志
 
+### v0.6.1
+
+- 🛠 唤醒命令与旧人形机器人脚本对齐：优先 `/usr/bin/etherwake -D -i "br-lan" "<MAC>"`（再兜底 PATH 里的 etherwake / wol）
+
 ### v0.6.0
 
 - 🌐 新增网络唤醒：`/app/data/wol.json` 配置旁路由 SSH 与设备 MAC，聊天说「开电脑」「开群晖」即可唤醒
