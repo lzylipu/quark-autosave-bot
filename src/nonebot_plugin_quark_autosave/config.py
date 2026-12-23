@@ -35,6 +35,9 @@ class Config(BaseModel):
     sub_transfer_attempts: int = 3
     # 订阅列表存放路径
     sub_store_file: str = "data/subscriptions.json"
+    # ===== 网络唤醒 =====
+    # 设备配置（SSH 地址/用户/密码 + 设备名与 MAC），首次启动会自动生成模板
+    wol_config_file: str = "data/wol.json"
 
 
 plugin_config: Config = get_plugin_config(Config)

@@ -38,6 +38,7 @@ from .subscribe import (
     split_season,
     video_names_from_dir,
 )
+from .wol import load_wol_config, parse_command as parse_wol_command, wake_device
 
 __plugin_meta__ = PluginMetadata(
     name="夸克自动转存",
@@ -89,6 +90,29 @@ def get_text(event: Event) -> str:
         return str(event.get_plaintext()).strip()
     except Exception:
         return str(getattr(event, "message", "")).strip()
+
+
+def _wol_config():
+    return load_wol_config(plugin_config.wol_config_file)
+
+
+def _is_wol_command(event: Event) -> bool:
+    """唤醒命令：唤醒/开机/WOL/WAKE <设备>，或「开<已配置的设备名>」。
+
+    「开会」「开玩笑」这类普通聊天不能被当成唤醒指令，所以「开X」必须命中
+    配置里的设备名才生效；显式命令「唤醒」「WOL」无参数时用于列设备。
+    """
+    parsed = parse_wol_command(get_text(event))
+    if not parsed:
+        return False
+    action, arg = parsed
+    if action == "list":
+        return True
+    if not arg:
+        return True
+    if re.match(r"^\s*(唤醒|开机|WOL|WAKE)", get_text(event), re.IGNORECASE):
+        return True
+    return _wol_config().find(arg) is not None
 
 
 async def send(message: str) -> None:
@@ -256,6 +280,70 @@ async def handle_reject(event: Event):
         "把它填到 SUPERUSERS 里就能用了（填好后重启 bot）。"
     )
 
+
+
+# ======================================================================
+# 网络唤醒：读 /app/data/wol.json，说「开电脑」「开群晖」唤醒对应设备
+# ======================================================================
+
+wol_handler = on_message(
+    rule=Rule(_is_wol_command), permission=Permission(_allowed), priority=8, block=True
+)
+
+
+def _wol_devices_text(cfg) -> str:
+    if not cfg.devices:
+        return "（还没配置设备）"
+    return "\n".join(f"{i}. {d.name}  {d.mac}" for i, d in enumerate(cfg.devices, 1))
+
+
+async def _wol_handle(event: Event) -> None:
+    text = get_text(event)
+    parsed = parse_wol_command(text)
+    if not parsed:
+        return
+    cfg = _wol_config()
+    cfg.ensure_ready()
+
+    action, arg = parsed
+
+    def _usage(prefix: str = "") -> str:
+        head = f"{prefix}\n" if prefix else ""
+        if cfg.devices:
+            hint = f"用法：开{cfg.names()[0]}，或「唤醒 {cfg.names()[0]}」"
+        else:
+            hint = f"先在 {cfg.path} 的 devices 里添加设备，如 {{'name': '电脑', 'mac': 'AA:BB:CC:DD:EE:FF'}}"
+        lines = [f"{head}🖥 可唤醒设备："]
+        lines.append(_wol_devices_text(cfg))
+        lines.append(hint)
+        return "\n".join(lines)
+
+    if action == "list" or not arg:
+        await wol_handler.finish(_usage())
+
+    device = cfg.find(arg)
+    if device is None:
+        await wol_handler.finish(_usage(f"❌ 没有叫「{arg}」的设备"))
+
+    await wol_handler.send(f"⏳ 正在唤醒「{device.name}」...")
+    result = await asyncio.to_thread(wake_device, cfg, device)
+    if result.ok:
+        await wol_handler.finish(
+            f"✅ 已发送唤醒信号给「{device.name}」\n"
+            f"MAC: {device.mac}\n"
+            f"方式: {result.detail}"
+        )
+    await wol_handler.finish(
+        f"❌ 唤醒「{device.name}」失败\n"
+        f"MAC: {device.mac}\n"
+        f"原因: {result.detail}\n"
+        f"配置: {cfg.path}"
+    )
+
+
+@wol_handler.handle()
+async def handle_wol_command(event: Event):
+    await _wol_handle(event)
 
 
 # ======================================================================
@@ -806,6 +894,11 @@ async def _run_subscriptions(names: list[str]) -> None:
 @get_driver().on_startup
 async def _start_subscription_scheduler() -> None:
     import asyncio
+
+    try:
+        _wol_config().ensure_ready()
+    except Exception as exc:
+        logger.warning(f"WOL 配置模板创建失败: {exc}")
 
     # 先把文件建出来：光挂卷不落文件是正常的（订阅文件第一次写才创建），
     # 但目录属主不对 / 只读挂载必须当场报出来，别等用户发 AD 才发现存不上

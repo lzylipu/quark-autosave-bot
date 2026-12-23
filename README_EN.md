@@ -45,6 +45,7 @@ English · [简体中文](./README.md)
 - 📏 **Per-Episode Size Filter** — prefers shares where every episode falls in 1.5~8 GB; when none exists (heavily compressed 4K) it falls back to episodes ≥0.5 GB and says so in the reply. Posters and extras don't affect the check
 - 🧩 **Episode Gap Filling** — scans the save folder for episodes you already have and transfers only what's missing
 - 🏷️ **Consistent Naming** — saved files always carry a season prefix: `E05.mkv` or `第5集` → `S01E05.mkv`
+- 🌐 **Wake-on-LAN** — configure router SSH and device MACs in one JSON file; say `开电脑` / `开群晖` to wake them via `etherwake` on the router (falls back to a UDP magic packet)
 
 ---
 
@@ -77,6 +78,7 @@ quark-autosave-bot/
 │   ├── test_subscription_flow.py      # Full subscription run (fake client)
 │   ├── test_client_share_files.py     # Recursive share expansion (root is a folder)
 │   ├── test_client_delete_safety.py   # Delete keeps unknown fields / survives null addition
+│   ├── test_wol.py                    # WOL: config, command parsing, magic packet, SSH/UDP fallback
 │   └── e2e/                           # Scripts that hit a real QASx (see tests/e2e/README.md)
 └── 📁 src/
     └── nonebot_plugin_quark_autosave/
@@ -85,6 +87,7 @@ quark-autosave-bot/
         ├── result.py                  # Share URL extraction, QAS output parsing, error classification
         ├── perms.py                   # Access rules
         ├── subscribe.py               # Subscriptions: parsing, filtering, scheduling
+        ├── wol.py                     # Wake-on-LAN: wol.json config, command parsing, SSH etherwake / UDP magic packet
         ├── config.py                  # Pydantic configuration model
         ├── model.py                   # Data models: TaskItem / DetailInfo / Addition
         └── exception.py               # Custom exception: QASException
@@ -107,6 +110,35 @@ User sends a Quark link ──→ Extract URL (keeps ?pwd= and #/ subfolder)
                           │
                     Reply: done / partial / failed + save path
 ```
+
+### Wake-on-LAN
+
+The config file lives at `/app/data/wol.json` (same `bot-data` volume as subscriptions; a template is created on first start):
+
+```json
+{
+  "ssh": {"host": "192.168.1.1", "port": 22, "user": "root", "password": "router-ssh-password"},
+  "interface": "br-lan",
+  "broadcast": "192.168.1.255",
+  "devices": [
+    {"name": "电脑", "mac": "AA:BB:CC:DD:EE:FF"},
+    {"name": "群晖", "mac": "11:22:33:44:55:66"}
+  ]
+}
+```
+
+- Add devices by appending `{"name": "...", "mac": "..."}` to the `devices` array;
+- With `ssh` configured, the bot runs `etherwake -i <interface> <mac>` on the router (falls back to `wol` if etherwake is missing);
+- If `ssh` is empty or fails, it sends a UDP magic packet to `broadcast` ports 9/7 instead.
+
+```
+开电脑          → wake the device named 电脑
+开群晖          → wake 群晖
+唤醒 电脑       → same (also 开机 / WOL / WAKE)
+唤醒            → list configured devices and usage
+```
+
+> `开X` only triggers when X matches a configured device name, so normal chat like `开会` is never swallowed; edits to `wol.json` take effect immediately, no restart needed.
 
 ---
 
@@ -217,6 +249,7 @@ scan save folder ──→ episodes you already have (E05 / S01E05 / 第5集 all
 | `SUB_MAX_OK_CANDIDATES` | | `1` | Stop scanning once this many usable shares were found (default 1 = take the first match instead of paging through everything); `0` = scan all results, then pick the fullest |
 | `SUB_FALLBACK_MIN_SIZE_GB` | | `0.5` | Fallback floor: when nothing is in range, accept shares whose median episode is at least this size |
 | `SUB_STORE_FILE` | | `/app/data/subscriptions.json` | Subscription list path (`bot-data` volume in compose) |
+| `WOL_CONFIG_FILE` | | `/app/data/wol.json` | Wake-on-LAN config path (inside the `bot-data` volume; template created on first start) |
 
 ---
 
@@ -257,6 +290,12 @@ Bot:  📥 ... (continues normally)
 You:  https://pan.quark.cn/s/xxxxxxxx        # already saved
 Bot:  ♻️ Saved 42s ago, skipping
       📁 /自动/Show name
+
+You:  开电脑
+Bot:  ⏳ Waking 电脑...
+Bot:  ✅ Wake signal sent to 电脑
+      MAC: AA:BB:CC:DD:EE:FF
+      Via: etherwake on router 192.168.1.1
 ```
 
 ---
@@ -325,6 +364,14 @@ For the bot to read **all messages** you send (not just `/` commands), disable p
 ---
 
 ## 📝 Changelog
+
+### v0.6.0
+
+- 🌐 Wake-on-LAN: configure router SSH and device MACs in `/app/data/wol.json`, then say `开电脑` / `开群晖`
+- 🖧 Runs `etherwake` over SSH on the router (same mechanism as LuCI's Wake-on-LAN page); falls back to a UDP magic packet when SSH is unset or fails
+- 🧾 Smart matching: `开X` only fires for configured device names; `唤醒 X` / `WOL X` / `WAKE X` also work, and `唤醒` lists devices
+- 🔒 `wol.json` template is created on first start (mode 600); config edits apply immediately without restart
+- 🧪 New `tests/test_wol.py` (config compatibility, command parsing, magic packet, SSH/UDP fallback)
 
 ### v0.5.6
 

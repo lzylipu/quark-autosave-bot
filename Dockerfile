@@ -23,6 +23,7 @@ ENV SUB_MAX_CANDIDATES="0"
 ENV SUB_MAX_OK_CANDIDATES="1"
 ENV SUB_FALLBACK_MIN_SIZE_GB="0.5"
 ENV SUB_STORE_FILE="/app/data/subscriptions.json"
+ENV WOL_CONFIG_FILE="/app/data/wol.json"
 
 # 依赖先单独安装，利用 Docker 构建缓存
 COPY requirements.txt /app/requirements.txt

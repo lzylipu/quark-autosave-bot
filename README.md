@@ -45,6 +45,7 @@
 - 📏 **按集大小筛选** — 优先挑「每集都在 1.5~8G」的分享；实在没有（4K 压得小的剧）才退一档用每集 ≥0.5G 的，并在回执里说明
 - 🧩 **集数补缺** — 扫网盘保存目录算出本地已有哪几集，只补缺的那些，全集齐了就跳过
 - 🏷️ **统一命名** — 落盘文件名自动补齐季数：`E05.mkv`、`第5集` → `S01E05.mkv`
+- 🌐 **网络唤醒** — 配置文件写好旁路由 SSH 与设备 MAC，说「开电脑」「开群晖」即经旁路由 `etherwake` 唤醒（失败自动回退 UDP 魔术包）
 
 ---
 
@@ -75,6 +76,7 @@ quark-autosave-bot/
 │   ├── test_plugin_helpers.py         # 提取码追问、去重缓存
 │   ├── test_subscribe.py              # 集数解析、季数拆分、大小筛选、差集选源
 │   ├── test_subscription_flow.py      # 订阅全流程编排（假 client）
+│   ├── test_wol.py                    # 网络唤醒：配置、命令解析、魔术包、SSH/UDP 回退
 │   ├── test_client_share_files.py     # 分享递归展开（根目录是文件夹时）
 │   ├── test_client_delete_safety.py   # 删任务不丢字段 / addition=null 不炸
 │   └── e2e/                           # 对着真 QASx 跑的验证脚本（见 tests/e2e/README.md）
@@ -85,6 +87,7 @@ quark-autosave-bot/
         ├── result.py                  # 分享链接提取、QAS 输出解析、错误分类
         ├── perms.py                   # 权限判定
         ├── subscribe.py               # 追剧订阅：集数/季数解析、筛选、定时计算
+        ├── wol.py                     # 网络唤醒：wol.json 配置、命令解析、SSH etherwake / UDP 魔术包
         ├── config.py                  # Pydantic 配置模型
         ├── model.py                   # 数据模型：TaskItem / DetailInfo / Addition
         └── exception.py               # 自定义异常 QASException
@@ -138,6 +141,35 @@ del 甄嬛传       → 取消订阅
 
 > 分享链接失效是常态：任务每轮都用当天搜到的新链接重建，不用人工维护。
 > 已下载的集由 QASx 扫描保存目录去重（大小 + 扩展名 + 时间），不会重复下载。
+
+### 网络唤醒
+
+配置文件默认在 `/app/data/wol.json`（和订阅列表同一个 `bot-data` 卷，首次启动自动生成模板）：
+
+```json
+{
+  "ssh": {"host": "192.168.1.1", "port": 22, "user": "root", "password": "路由器SSH密码"},
+  "interface": "br-lan",
+  "broadcast": "192.168.1.255",
+  "devices": [
+    {"name": "电脑", "mac": "AA:BB:CC:DD:EE:FF"},
+    {"name": "群晖", "mac": "11:22:33:44:55:66"}
+  ]
+}
+```
+
+- 多设备就在 `devices` 数组里继续往后加 `{"name": "名字", "mac": "MAC"}`；
+- `ssh` 填了 → SSH 到旁路由执行 `etherwake -i <interface> <mac>`（旁路由没装 etherwake 时自动退 `wol`）；
+- `ssh` 留空或连接失败 → 回退直接发 UDP 魔术包到 `broadcast` 的 9/7 端口。
+
+```
+开电脑          → 唤醒 devices 里名字叫「电脑」的设备
+开群晖          → 唤醒「群晖」
+唤醒 电脑       → 同上（也支持 开机 / WOL / WAKE）
+唤醒            → 列出已配置设备与用法
+```
+
+> 「开X」只有 X 是已配置设备名时才会触发，普通聊天（如「开会」）不会被误判；改了 `wol.json` 立即生效，不用重启。
 
 ---
 
@@ -213,6 +245,7 @@ docker compose up -d
 | `SUB_MAX_OK_CANDIDATES` | | `1` | 找到这么多个合格分享就停止继续扫（默认 1=扫到符合条件就下，不再往后翻）；`0`=扫完全部再挑最全的 |
 | `SUB_FALLBACK_MIN_SIZE_GB` | | `0.5` | 全部都不在区间内时退一档的下限：每集中位数 ≥ 这个值就当正片下（挡枪版） |
 | `SUB_STORE_FILE` | | `/app/data/subscriptions.json` | 订阅列表存放路径（compose 已挂 `bot-data` 卷） |
+| `WOL_CONFIG_FILE` | | `/app/data/wol.json` | 网络唤醒配置文件路径（默认在 `bot-data` 卷里，首次启动自动生成模板） |
 
 ---
 
@@ -253,6 +286,12 @@ Compose 方式自带 QAS 服务（`cp0204/quark-auto-save:latest`）：
 你:  https://pan.quark.cn/s/xxxxxxxx        # 刚转过
 机器人:  ♻️ 这条链接 42 秒前刚转过，跳过
          📁 /自动/剧集名字
+
+你:  开电脑
+机器人:  ⏳ 正在唤醒「电脑」...
+机器人:  ✅ 已发送唤醒信号给「电脑」
+         MAC: AA:BB:CC:DD:EE:FF
+         方式: 经旁路由 192.168.1.1 执行 etherwake 完成
 ```
 
 ---
@@ -321,6 +360,14 @@ PYTHONPATH=src python3 tests/e2e/e2e_share_expand.py    # 真分享递归展开�
 ---
 
 ## 📝 更新日志
+
+### v0.6.0
+
+- 🌐 新增网络唤醒：`/app/data/wol.json` 配置旁路由 SSH 与设备 MAC，聊天说「开电脑」「开群晖」即可唤醒
+- 🖧 优先 SSH 到旁路由执行 `etherwake`（与 LuCI 网络唤醒插件同原理），SSH 未配置或失败自动回退 UDP 魔术包
+- 🧾 智能命令匹配：`开X` 仅在 X 是已配置设备名时触发，支持 `唤醒 X` / `WOL X` / `WAKE X`，`唤醒` 列出设备
+- 🔒 首次启动自动生成 `wol.json` 模板（600 权限），改配置即时生效，无需重启
+- 🧪 新增 `tests/test_wol.py`（配置兼容、命令解析、魔术包、SSH/UDP 回退）
 
 ### v0.5.6
 
