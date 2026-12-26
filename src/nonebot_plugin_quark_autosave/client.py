@@ -47,6 +47,22 @@ def _config_lock() -> asyncio.Lock:
     return lock
 
 
+# /run_script_now 会让 QAS 按当前整份配置执行；多个分享/订阅同时触发会互相踩配置。
+# 锁要覆盖整个流式执行过程，而不只是发出 POST 的一瞬间。
+_run_script_locks: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock]" = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _run_script_lock() -> asyncio.Lock:
+    loop = asyncio.get_running_loop()
+    lock = _run_script_locks.get(loop)
+    if lock is None:
+        lock = asyncio.Lock()
+        _run_script_locks[loop] = lock
+    return lock
+
+
 @dataclass
 class ShareNode:
     """分享里的一层目录（根目录也是节点）。
@@ -524,7 +540,9 @@ class QASClient:
         )
         data = response.json()
         if isinstance(data, dict) and data.get("success"):
-            return int(data.get("deleted_count") or 0)
+            # 不同 QAS/QASx 版本分别把 deleted_count 放在顶层或 data 里，两种都兼容。
+            payload = data.get("data") if isinstance(data.get("data"), dict) else data
+            return int(payload.get("deleted_count") or 0)
         logger.warning(f"QASx 删除转存记录失败: {str(data)[:200]}")
         return 0
 
@@ -533,6 +551,12 @@ class QASClient:
         return data.tasklist
 
     async def run_script(self, task: TaskItem | None = None):
+        """串行执行转存，逐段 yield 输出；第二个任务等待前一个执行完。"""
+        async with _run_script_lock():
+            async for chunk in self._run_script_unlocked(task):
+                yield chunk
+
+    async def _run_script_unlocked(self, task: TaskItem | None = None):
         """执行转存，逐段 yield QAS 的输出。整体有超时上限。"""
         payload: dict[str, Any] = {}
         if task is not None:

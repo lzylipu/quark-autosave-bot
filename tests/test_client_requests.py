@@ -1,5 +1,6 @@
 """QAS 请求层测试：错误信息保留、重试、执行参数、整体超时。"""
 
+import asyncio
 import json
 
 import httpx
@@ -129,3 +130,37 @@ async def test_run_script_times_out(monkeypatch):
     with pytest.raises(QASException, match="超时"):
         [chunk async for chunk in client.run_script(TaskItem.simple_from_title("剧集", "https://pan.quark.cn/s/abc"))]
     await client.client.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("response_data", [
+    {"success": True, "deleted_count": 2},
+    {"success": True, "data": {"deleted_count": 2}},
+])
+async def test_delete_history_accepts_both_response_shapes(response_data):
+    client = make_client(lambda request: httpx.Response(200, json=response_data))
+    assert await client.delete_history_records([10, 11]) == 2
+    await client.client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_run_script_serializes_whole_stream(monkeypatch):
+    client = QASClient()
+    active = 0
+    max_active = 0
+
+    async def fake_run(_task):
+        nonlocal active, max_active
+        active += 1
+        max_active = max(max_active, active)
+        await asyncio.sleep(0.01)
+        yield "done"
+        active -= 1
+
+    monkeypatch.setattr(client, "_run_script_unlocked", fake_run)
+
+    async def consume():
+        return [chunk async for chunk in client.run_script()]
+
+    assert await asyncio.gather(consume(), consume()) == [["done"], ["done"]]
+    assert max_active == 1
